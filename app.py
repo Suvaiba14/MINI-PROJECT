@@ -1495,7 +1495,13 @@ def page_answer_support() -> None:
         req_sig = f"{selected_qid}|{ans_format}|{ans_style}|{int(custom_words) if use_custom_len else 'default'}|{ref_sig}|{llm_cfg['model']}|{bool(eff_key)}"
         existing_res = st.session_state.generated_answers_by_qid.get(selected_qid)
 
-        if trigger_gen and not trigger_regen and existing_res is not None and getattr(existing_res, "request_signature", "") == req_sig:
+        if (
+            trigger_gen
+            and not trigger_regen
+            and existing_res is not None
+            and getattr(existing_res, "request_signature", "") == req_sig
+            and existing_res.mode_used != "offline-fallback"
+        ):
             st.info("Showing existing answer for these exact settings. Click **Regenerate Answer** for a new variation.")
         else:
             spinner_msg = f"Generating {ans_format} answer via {provider_name}..." if eff_key else "Retrieving relevant reference passages and structuring answer..."
@@ -1529,7 +1535,10 @@ def page_answer_support() -> None:
         st.subheader("📝 Generated Answer")
         if current_res.fallback_reason:
             if current_res.mode_used == "offline-fallback":
-                st.warning(current_res.fallback_reason)
+                if getattr(current_res, "error_category", "") in ("authentication_error", "bad_request", "model_not_found", "safety_blocked"):
+                    st.error(current_res.fallback_reason)
+                else:
+                    st.warning(current_res.fallback_reason)
             else:
                 st.info(current_res.fallback_reason)
         if current_res.mode_used.startswith(("gemini", "openai", "llm")):

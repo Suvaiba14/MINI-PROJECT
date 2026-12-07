@@ -184,6 +184,11 @@ def test_gemini_client_config_and_fallback_scenarios(monkeypatch):
     }
     captured_calls = []
 
+    class FakeStatusError(Exception):
+        def __init__(self, status_code, message):
+            super().__init__(message)
+            self.status_code = status_code
+
     class FakeCompletions:
         def __init__(self, mode):
             self.mode = mode
@@ -193,13 +198,26 @@ def test_gemini_client_config_and_fallback_scenarios(monkeypatch):
             if self.mode == "ok":
                 msg = types.SimpleNamespace(content="### 2NF vs 3NF\nStructured Gemini response.")
                 return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+            if self.mode == "failover_503_to_flash":
+                if kwargs["model"] == "gemini-3.5-flash-lite":
+                    raise FakeStatusError(503, "High demand temporary error")
+                msg = types.SimpleNamespace(content="### 2NF vs 3NF\nFailover Gemini response.")
+                return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
             if self.mode == "empty":
                 msg = types.SimpleNamespace(content="   ")
                 return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
             if self.mode == "invalid_key":
-                raise RuntimeError(f"Error code: 401 - invalid api key {fake_secret}")
+                raise FakeStatusError(401, f"invalid api key {fake_secret}")
+            if self.mode == "not_found":
+                raise FakeStatusError(404, "model not found")
+            if self.mode == "bad_request":
+                raise FakeStatusError(400, "unsupported parameter max_tokens")
+            if self.mode == "server_503":
+                raise FakeStatusError(503, "This model is currently experiencing high demand")
             if self.mode == "quota":
-                raise RuntimeError("Error code: 429 - ResourceExhausted quota exceeded")
+                raise FakeStatusError(429, "ResourceExhausted quota exceeded")
+            if self.mode == "timeout":
+                raise TimeoutError("Request timed out")
             raise ConnectionError("Network connection failed")
 
     def make_fake_openai(mode):
@@ -208,7 +226,7 @@ def test_gemini_client_config_and_fallback_scenarios(monkeypatch):
                 self.init_kwargs = kwargs
                 assert kwargs["api_key"] == fake_secret
                 assert kwargs["base_url"] == "https://generativelanguage.googleapis.com/v1beta/openai/"
-                assert kwargs["timeout"] == 60.0
+                assert kwargs["timeout"] == 35.0
                 self.chat = types.SimpleNamespace(completions=FakeCompletions(mode))
 
         return FakeOpenAI
@@ -223,30 +241,66 @@ def test_gemini_client_config_and_fallback_scenarios(monkeypatch):
     assert "10 marks" in captured_calls[-1]["messages"][0]["content"]
     assert "Point-wise" in captured_calls[-1]["messages"][0]["content"]
 
-    # 2. Invalid key -> safe fallback without key exposure
+    # 1b. Automatic failover from 503 on gemini-3.5-flash-lite to gemini-3.5-flash
+    monkeypatch.setattr(openai, "OpenAI", make_fake_openai("failover_503_to_flash"))
+    res_failover = generate_question_answer(q_dict, answer_format="8 marks", answer_style="Exam-oriented")
+    assert res_failover.mode_used == "gemini ai (gemini-3.5-flash)"
+    assert res_failover.fallback_reason == ""
+    assert "Failover Gemini response" in res_failover.answer_text
+
+    # 2. Invalid key (401) -> authentication_error without key exposure
     monkeypatch.setattr(openai, "OpenAI", make_fake_openai("invalid_key"))
     res_auth = generate_question_answer(q_dict, answer_format="5 marks", answer_style="Exam-oriented")
     assert res_auth.mode_used == "offline-fallback"
-    assert "authentication failed" in res_auth.fallback_reason.lower()
+    assert res_auth.error_category == "authentication_error"
+    assert "authentication error" in res_auth.fallback_reason.lower()
     assert fake_secret not in res_auth.fallback_reason
     assert fake_secret not in res_auth.answer_text
 
-    # 3. Quota exceeded -> safe fallback
+    # 3. Quota exceeded (429) -> rate_limit
     monkeypatch.setattr(openai, "OpenAI", make_fake_openai("quota"))
     res_quota = generate_question_answer(q_dict, answer_format="6 marks", answer_style="Simple student-friendly language")
     assert res_quota.mode_used == "offline-fallback"
+    assert res_quota.error_category == "rate_limit"
     assert "quota" in res_quota.fallback_reason.lower()
 
-    # 4. Network error -> safe fallback
+    # 4. Bad request (400) -> bad_request (not mislabeled as overloaded)
+    monkeypatch.setattr(openai, "OpenAI", make_fake_openai("bad_request"))
+    res_bad = generate_question_answer(q_dict, answer_format="5 marks")
+    assert res_bad.error_category == "bad_request"
+    assert "http 400" in res_bad.fallback_reason.lower()
+
+    # 5. Model not found (404) -> model_not_found
+    monkeypatch.setattr(openai, "OpenAI", make_fake_openai("not_found"))
+    res_404 = generate_question_answer(q_dict, answer_format="5 marks")
+    assert res_404.error_category == "model_not_found"
+    assert "http 404" in res_404.fallback_reason.lower()
+
+    # 6. Server 503 across all fallback models -> server_error listing tried models
+    monkeypatch.setattr(openai, "OpenAI", make_fake_openai("server_503"))
+    res_503 = generate_question_answer(q_dict, answer_format="5 marks")
+    assert res_503.error_category == "server_error"
+    assert "http 503" in res_503.fallback_reason.lower()
+    assert "gemini-3.5-flash" in res_503.fallback_reason
+
+    # 7. Timeout error -> timeout
+    monkeypatch.setattr(openai, "OpenAI", make_fake_openai("timeout"))
+    res_to = generate_question_answer(q_dict, answer_format="5 marks")
+    assert res_to.error_category == "timeout"
+    assert "timeout" in res_to.fallback_reason.lower()
+
+    # 8. Network error -> network_error
     monkeypatch.setattr(openai, "OpenAI", make_fake_openai("network"))
     res_net = generate_question_answer(q_dict, answer_format="2 marks")
     assert res_net.mode_used == "offline-fallback"
+    assert res_net.error_category == "network_error"
     assert "network" in res_net.fallback_reason.lower()
 
-    # 5. Empty response -> safe fallback
+    # 9. Empty response -> empty_response
     monkeypatch.setattr(openai, "OpenAI", make_fake_openai("empty"))
     res_empty = generate_question_answer(q_dict, answer_format="8 marks")
     assert res_empty.mode_used == "offline-fallback"
+    assert res_empty.error_category == "empty_response"
     assert "empty response" in res_empty.fallback_reason.lower()
 
 

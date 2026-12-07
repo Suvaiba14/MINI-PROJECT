@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -35,6 +36,11 @@ MAX_ANSWER_WORDS = 3500
 MAX_OUTPUT_TOKENS = 6500
 GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-flash-lite-latest",
+]
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 
 
@@ -311,29 +317,76 @@ class GeneratedAnswerResult:
     mode_used: str = "offline-structured"
     insufficient_reference_notice: str = ""
     fallback_reason: str = ""
+    error_category: str = ""
     request_signature: str = ""
 
 
-def _sanitize_llm_error(exc: Exception) -> str:
-    """Return a clean, user-safe reason without ever exposing API keys or sensitive headers."""
-    msg = str(exc).lower()
-    if any(tok in msg for tok in ["401", "403", "api key", "invalid_api_key", "unauthorized", "permission", "authentication"]):
-        return "API authentication failed (invalid or unauthorized key)."
-    if any(tok in msg for tok in ["429", "quota", "rate limit", "rate_limit", "resource_exhausted", "too many requests"]):
-        return "API rate limit or quota exceeded — please wait a moment and click Regenerate."
-    if any(tok in msg for tok in ["503", "502", "500", "overloaded", "unavailable", "internal error", "bad gateway", "service unavailable"]):
-        return "Gemini service is temporarily busy or overloaded — please click Regenerate in a moment."
-    if any(tok in msg for tok in ["timeout", "timed out", "readtimeout", "connecttimeout"]):
-        return "AI service request timed out — please click Regenerate."
-    if any(tok in msg for tok in ["connection", "dns", "name resolution", "network", "unreachable", "ssl", "eof", "remoteprotocol"]):
-        return "Network connection to AI endpoint was interrupted — please check internet and click Regenerate."
+def _scrub_secret(text: str, secret: str = "") -> str:
+    """Remove any API key tokens from diagnostic strings."""
+    cleaned = text or ""
+    if secret and secret.strip():
+        cleaned = cleaned.replace(secret.strip(), "[REDACTED]")
+    cleaned = re.sub(r"(?:AIza[0-9A-Za-z\-_]{20,}|AQ\.[0-9A-Za-z\-_]{20,}|sk-[0-9A-Za-z\-_]{16,})", "[REDACTED]", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _classify_llm_error(exc: Exception, api_key: str = "") -> tuple[str, str]:
+    """
+    Classify an LLM/Gemini exception into (error_category, safe_diagnostic_message)
+    using HTTP status_code and exception type first, without exposing API keys.
+    """
+    status_code = getattr(exc, "status_code", None)
+    exc_name = type(exc).__name__
+    raw_msg = _scrub_secret(str(exc), api_key)
+    msg = raw_msg.lower()
+
+    if status_code in (401, 403) or exc_name in ("AuthenticationError", "PermissionDeniedError") or any(
+        tok in msg for tok in ("api_key_invalid", "invalid api key", "invalid_api_key", "unauthorized", "permission denied")
+    ):
+        code_lbl = f"HTTP {status_code}" if status_code else "HTTP 401/403"
+        return "authentication_error", f"Authentication Error ({code_lbl}): Invalid, expired, or unauthorized API key."
+
+    if status_code == 404 or exc_name == "NotFoundError" or any(
+        tok in msg for tok in ("no longer available", "unknown model", "model not found", "not found")
+    ):
+        return "model_not_found", "Model Not Found (HTTP 404): Configured model or endpoint is not available."
+
+    if status_code == 429 or exc_name == "RateLimitError" or any(
+        tok in msg for tok in ("quota", "rate limit", "rate_limit", "resource_exhausted", "too many requests")
+    ):
+        return "rate_limit", "Rate Limit / Quota Exceeded (HTTP 429): API quota or request rate limit reached."
+
+    if status_code in (400, 422) or exc_name in ("BadRequestError", "UnprocessableEntityError"):
+        short_detail = raw_msg[:180] if raw_msg else exc_name
+        return "bad_request", f"Bad Request (HTTP {status_code or 400}): Malformed request or unsupported parameter ({short_detail})."
+
+    if status_code in (500, 502, 503, 504) or exc_name == "InternalServerError" or any(
+        tok in msg for tok in ("high demand", "overloaded", "service unavailable", "bad gateway", "internal server error")
+    ):
+        code_lbl = f"HTTP {status_code}" if status_code else "HTTP 5xx"
+        return "server_error", f"Server Error ({code_lbl}): Gemini model is temporarily experiencing high demand or server error."
+
+    if exc_name in ("APITimeoutError", "TimeoutError") or any(tok in msg for tok in ("timed out", "timeout", "readtimeout", "connecttimeout")):
+        return "timeout", "Timeout Error: AI endpoint did not respond before the timeout limit."
+
+    if exc_name in ("APIConnectionError", "ConnectionError") or any(
+        tok in msg for tok in ("connection", "dns", "name resolution", "network", "unreachable", "ssl", "eof", "remoteprotocol")
+    ):
+        return "network_error", "Network Error: Could not establish a stable connection to the AI endpoint."
+
     if "empty response" in msg:
-        return "AI model returned an empty response — please click Regenerate."
-    if any(tok in msg for tok in ["safety", "blocked", "content_filter"]):
-        return "Response was filtered by AI safety policy."
-    if any(tok in msg for tok in ["404", "not found", "does not exist", "unknown model", "model not found"]):
-        return "Configured AI model or endpoint was not found."
-    return f"AI service temporarily unavailable ({type(exc).__name__})."
+        return "empty_response", "Empty Response: AI model returned no answer content."
+
+    if any(tok in msg for tok in ("safety", "blocked", "content_filter")):
+        return "safety_blocked", "Safety Filter: Response was blocked by the model's safety policy."
+
+    short_detail = raw_msg[:180] if raw_msg else "Unexpected error"
+    return "api_error", f"API Error ({exc_name}): {short_detail}"
+
+
+def _sanitize_llm_error(exc: Exception) -> str:
+    """Backward-compatible wrapper returning safe diagnostic text."""
+    return _classify_llm_error(exc)[1]
 
 
 def _chunk_reference_documents(docs: list[dict[str, Any]], chunk_words: int = 120, overlap: int = 25) -> list[tuple[str, str, str]]:
@@ -694,7 +747,7 @@ def generate_question_answer(
     model_name: Optional[str] = None,
     base_url: Optional[str] = None,
     custom_word_target: Optional[int] = None,
-    timeout_seconds: float = 60.0,
+    timeout_seconds: float = 35.0,
 ) -> GeneratedAnswerResult:
     """
     Generate an answer strictly for the selected question, calibrated to selected marks/format,
@@ -718,7 +771,7 @@ def generate_question_answer(
             client_kwargs: dict[str, Any] = {
                 "api_key": key,
                 "timeout": timeout_seconds,
-                "max_retries": 2,
+                "max_retries": 1,
             }
             if effective_base_url:
                 client_kwargs["base_url"] = effective_base_url
@@ -784,42 +837,71 @@ def generate_question_answer(
                 f"{ref_block}"
             )
 
-            resp = client.chat.completions.create(
-                model=chosen_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.3,
-                max_tokens=max_tokens,
-            )
-            ans_text = ""
-            finish_reason = None
-            if getattr(resp, "choices", None):
-                ans_text = (resp.choices[0].message.content or "").strip()
-                finish_reason = getattr(resp.choices[0], "finish_reason", None)
-            if not ans_text:
-                raise ValueError("Empty response from AI model.")
+            models_to_try = [chosen_model]
+            if cfg["is_gemini"]:
+                for fallback_m in GEMINI_FALLBACK_MODELS:
+                    if fallback_m not in models_to_try:
+                        models_to_try.append(fallback_m)
 
-            ans_text, was_word_capped = _enforce_hard_word_limit(ans_text, MAX_ANSWER_WORDS)
-            if was_word_capped:
-                ans_text += f"\n\n*(Answer capped cleanly at the {MAX_ANSWER_WORDS:,}-word maximum.)*"
-            elif finish_reason == "length":
-                ans_text += "\n\n*(Note: Response reached the configured output token limit.)*"
+            last_err_cat = "api_error"
+            last_err_msg = ""
+            tried_models: list[str] = []
 
-            return GeneratedAnswerResult(
-                question_text=q_text,
-                selected_marks=selected_marks,
-                answer_format=answer_format,
-                answer_style=answer_style,
-                answer_text=ans_text,
-                reference_source=ref_source,
-                retrieved_passages=passages,
-                mode_used=f"{provider_label.lower()} ({chosen_model})",
-                insufficient_reference_notice=insufficient_notice,
-            )
+            for idx_m, candidate_model in enumerate(models_to_try):
+                tried_models.append(candidate_model)
+                try:
+                    resp = client.chat.completions.create(
+                        model=candidate_model,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        temperature=0.3,
+                        max_tokens=max_tokens,
+                    )
+                    ans_text = ""
+                    finish_reason = None
+                    if getattr(resp, "choices", None):
+                        ans_text = (resp.choices[0].message.content or "").strip()
+                        finish_reason = getattr(resp.choices[0], "finish_reason", None)
+                    if not ans_text:
+                        raise ValueError("Empty response from AI model.")
+
+                    ans_text, was_word_capped = _enforce_hard_word_limit(ans_text, MAX_ANSWER_WORDS)
+                    if was_word_capped:
+                        ans_text += f"\n\n*(Answer capped cleanly at the {MAX_ANSWER_WORDS:,}-word maximum.)*"
+                    elif finish_reason == "length":
+                        ans_text += "\n\n*(Note: Response reached the configured output token limit.)*"
+
+                    return GeneratedAnswerResult(
+                        question_text=q_text,
+                        selected_marks=selected_marks,
+                        answer_format=answer_format,
+                        answer_style=answer_style,
+                        answer_text=ans_text,
+                        reference_source=ref_source,
+                        retrieved_passages=passages,
+                        mode_used=f"{provider_label.lower()} ({candidate_model})",
+                        insufficient_reference_notice=insufficient_notice,
+                    )
+                except Exception as exc:
+                    err_cat, err_msg = _classify_llm_error(exc, key)
+                    last_err_cat, last_err_msg = err_cat, err_msg
+                    # Do not retry other models on auth failure, bad request, or quota exhaustion
+                    if err_cat in ("authentication_error", "bad_request", "rate_limit", "safety_blocked"):
+                        break
+                    # For transient 5xx / 404 / timeout / empty response, try next verified Gemini fallback model
+                    if idx_m < len(models_to_try) - 1:
+                        time.sleep(0.4)
+                        continue
+
+            raise RuntimeError(f"{last_err_cat}::{last_err_msg} (tried: {', '.join(tried_models)})")
         except Exception as exc:
-            safe_reason = _sanitize_llm_error(exc)
+            raw_exc = str(exc)
+            if "::" in raw_exc:
+                err_cat, safe_reason = raw_exc.split("::", 1)
+            else:
+                err_cat, safe_reason = _classify_llm_error(exc, key)
             offline_text, ref_source, notice = _build_offline_answer(
                 question_dict, answer_format, answer_style, passages, custom_word_target
             )
@@ -833,7 +915,8 @@ def generate_question_answer(
                 retrieved_passages=passages,
                 mode_used="offline-fallback",
                 insufficient_reference_notice=notice,
-                fallback_reason=f"{provider_label} unavailable ({safe_reason}) — generated using local structured engine.",
+                fallback_reason=f"{provider_label} failed — {safe_reason} Using local structured fallback engine.",
+                error_category=err_cat,
             )
 
     offline_text, ref_source, notice = _build_offline_answer(
