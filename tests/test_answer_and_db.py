@@ -321,6 +321,37 @@ def test_long_answer_scaling_3500_cap_and_db_persistence(monkeypatch, tmp_path):
     assert len(saved[0]["generated_answer"].split()) == 2475
 
 
+def test_database_import_isolation_and_streamlit_reload_resilience(monkeypatch):
+    import importlib
+    import sys
+
+    # Remove any cached database modules to simulate cold start / Streamlit module eviction
+    for mod_name in [k for k in list(sys.modules) if k == "database" or k.startswith("database.")]:
+        monkeypatch.delitem(sys.modules, mod_name, raising=False)
+
+    # Importing database.database must not eagerly trigger database.models or re-entrant package loads
+    db_mod = importlib.import_module("database.database")
+    assert hasattr(db_mod, "DatabaseManager")
+    assert hasattr(db_mod, "compute_content_hash")
+    assert "database.models" not in sys.modules
+
+    # Package-level lazy exports must still resolve both DatabaseManager and dataclass models
+    pkg = importlib.import_module("database")
+    assert pkg.DatabaseManager is db_mod.DatabaseManager
+    assert pkg.PaperRecord.__name__ == "PaperRecord"
+    assert "database.models" in sys.modules
+
+    # Simulate partial sys.modules eviction (Streamlit LocalSourcesWatcher hot reload)
+    sys.modules.pop("database.models", None)
+    sys.modules.pop("database.database", None)
+    reimported = importlib.import_module("database.database")
+    assert hasattr(reimported, "DatabaseManager")
+
+    sys.modules.pop("database", None)
+    reimported_pkg = importlib.import_module("database")
+    assert reimported_pkg.QuestionRecord.__name__ == "QuestionRecord"
+
+
 def test_reports_and_benchmark_validation(tmp_path):
     df = pd.DataFrame([
         {
