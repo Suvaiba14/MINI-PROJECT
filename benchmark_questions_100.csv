@@ -1,0 +1,111 @@
+Question,Topic,Bloom Level,Difficulty,Difficulty Score,Reason
+Define a database.,Database Fundamentals,Remember,Easy,1,Requires recall of a basic database concept.
+List the advantages of DBMS.,Database Fundamentals,Remember,Easy,2,Requires recalling standard advantages of database management systems.
+What is a primary key?,Database Fundamentals,Remember,Easy,2,Requires recalling the definition of a primary key.
+State the purpose of a foreign key.,Database Fundamentals,Remember,Easy,2,Requires recall of the purpose of a foreign key.
+Define normalization.,Database Normalization,Remember,Easy,2,Contains a definition-oriented verb and requires basic recall.
+List the different normal forms.,Database Normalization,Remember,Easy,2,Requires recalling names of standard normal forms.
+Define an SQL JOIN.,SQL/Joins,Remember,Easy,2,Requires recall of the meaning of an SQL join.
+Name the four main types of SQL joins.,SQL/Joins,Remember,Easy,2,Requires recalling standard join types.
+What is a transaction in DBMS?,Transactions,Remember,Easy,2,Requires recall of a fundamental database concept.
+State the ACID properties of a transaction.,Transactions,Remember,Easy,2,Requires recalling four standard properties.
+Explain the concept of database normalization.,Database Normalization,Understand,Easy,3,Requires explaining a conceptual database topic.
+Describe the difference between a database and a DBMS.,Database Fundamentals,Understand,Easy,3,Requires describing a conceptual distinction.
+Explain the purpose of an ER diagram.,Database Design,Understand,Easy,3,Requires explaining the role of an ER diagram.
+Describe the three levels of database architecture.,Database Architecture,Understand,Moderate,4,Requires explaining multiple related architectural levels.
+Explain how a foreign key maintains referential integrity.,Database Fundamentals,Understand,Moderate,4,Requires explaining a relationship between a key and database integrity.
+Discuss the advantages and disadvantages of indexing.,Indexing,Understand,Moderate,5,Requires explaining both benefits and limitations.
+"Explain the difference between DELETE, DROP, and TRUNCATE.",SQL,Understand,Moderate,5,Requires understanding and distinguishing several SQL operations.
+Illustrate the working of a B-tree index.,Indexing,Understand,Moderate,5,Requires explaining a structured indexing mechanism.
+Summarize the ACID properties using a suitable example.,Transactions,Understand,Moderate,4,Requires explaining multiple concepts and connecting them to an example.
+Explain the purpose of database constraints.,Database Fundamentals,Understand,Easy,3,Requires conceptual understanding of constraints.
+Apply first normal form to the given relation containing repeating groups.,Database Normalization,Apply,Moderate,5,Requires applying a normalization rule to a relation.
+Calculate the result of the given SQL SELECT query.,SQL,Apply,Moderate,5,Requires applying SQL knowledge to determine an output.
+Use an INNER JOIN to retrieve customers and their orders.,SQL/Joins,Apply,Moderate,5,Requires constructing an SQL join based on a practical requirement.
+Write an SQL query to find employees earning more than 50000.,SQL,Apply,Moderate,5,Requires applying SQL syntax to a filtering problem.
+Calculate the total sales for each product using SQL.,SQL/Aggregation,Apply,Moderate,6,Requires applying grouping and aggregation operations.
+Implement a transaction that transfers money between two accounts.,Transactions,Apply,Hard,7,Requires applying transaction concepts to a multi-step operation.
+Use indexing to improve the performance of a given SQL query.,Indexing,Apply,Hard,7,Requires selecting and applying an indexing strategy.
+Convert the given relation into second normal form.,Database Normalization,Apply,Moderate,6,Requires applying normalization rules and identifying dependencies.
+Demonstrate how a LEFT JOIN differs from an INNER JOIN using sample tables.,SQL/Joins,Apply,Moderate,6,Requires applying join concepts to concrete tables.
+Write a query to identify duplicate records in a table.,SQL,Apply,Moderate,6,Requires constructing a practical SQL query.
+Analyze the functional dependencies in the given relation.,Database Normalization,Analyze,Hard,7,Requires examining dependencies and determining their relationships.
+Compare 2NF and 3NF for the given database schema.,Database Normalization,Analyze,Moderate,6,Requires comparing two normalization stages using a schema.
+Differentiate between clustered and non-clustered indexes.,Indexing,Analyze,Moderate,6,Requires examining characteristics and differences between indexing strategies.
+Analyze the execution plan of the given SQL query and identify the bottleneck.,SQL/Optimization,Analyze,Hard,8,Requires examining an execution plan and identifying a performance problem.
+Examine the given ER diagram and identify possible design problems.,Database Design,Analyze,Hard,7,Requires analyzing a database design and finding structural issues.
+Analyze why a transaction schedule is not conflict serializable.,Transactions,Analyze,Hard,8,Requires examining transaction operations and their conflicts.
+Compare normalization and denormalization for a reporting database.,Database Design,Analyze,Hard,7,Requires analyzing trade-offs between two design strategies.
+Investigate the cause of slow performance in the given database query.,SQL/Optimization,Analyze,Hard,8,Requires examining multiple possible performance factors.
+Analyze the effect of a composite index on the given query.,Indexing,Analyze,Hard,7,Requires connecting query behavior with index structure.
+"Distinguish between candidate keys, primary keys, and superkeys.",Database Fundamentals,Analyze,Moderate,6,Requires analyzing relationships among several key concepts.
+Evaluate whether the given database schema is adequately normalized.,Database Normalization,Evaluate,Hard,8,Requires judging a schema against normalization principles.
+Justify the choice of an index for the given workload.,Indexing,Evaluate,Hard,8,Requires evaluating workload requirements and defending a technical choice.
+Evaluate the performance of two alternative SQL queries.,SQL/Optimization,Evaluate,Hard,8,Requires comparing alternatives and judging performance.
+Assess whether the given transaction schedule is safe for concurrent execution.,Transactions,Evaluate,Hard,8,Requires evaluating transaction behavior under concurrency.
+Critique the database schema designed for an e-commerce application.,Database Design,Evaluate,Hard,9,Requires identifying weaknesses and evaluating a complex design.
+Defend the use of normalization in a high-volume transactional system.,Database Normalization,Evaluate,Hard,8,Requires evaluating a design principle and defending a position.
+Validate whether the proposed database indexes are appropriate.,Indexing,Evaluate,Hard,8,Requires judging index choices against requirements.
+Evaluate the use of NoSQL instead of a relational database for the given application.,Database Systems,Evaluate,Hard,9,Requires comparing technologies and making a justified architectural judgment.
+Assess the impact of denormalization on data consistency.,Database Design,Evaluate,Hard,8,Requires evaluating a design decision and its consequences.
+Justify the use of database transactions in a banking application.,Transactions,Evaluate,Hard,7,Requires evaluating requirements and defending the use of transactions.
+Design a normalized database schema for an e-commerce application.,Database Design,Create,Hard,9,Requires creating a multi-entity database design and applying normalization principles.
+Develop an ER diagram for a university management system.,Database Design,Create,Hard,8,Requires constructing a complete conceptual database model.
+Design SQL tables for a hospital management system.,Database Design,Create,Hard,9,Requires creating multiple related database structures.
+Construct a database schema for an online food delivery platform.,Database Design,Create,Hard,9,Requires creating a multi-component schema for a realistic application.
+Develop an SQL-based reporting system for a retail business.,SQL,Create,Hard,9,Requires designing a solution involving multiple SQL operations.
+Formulate a transaction management strategy for an online banking system.,Transactions,Create,Hard,9,Requires designing a strategy for a complex transactional environment.
+Propose an indexing strategy for a large e-commerce database.,Indexing,Create,Hard,9,Requires designing an indexing solution based on application requirements.
+Create a normalized schema for a student examination system.,Database Normalization,Create,Hard,8,Requires constructing a normalized multi-table design.
+Design a database architecture for a social media application.,Database Architecture,Create,Hard,10,Requires creating a large-scale architecture involving multiple components.
+Develop a solution for maintaining data consistency in a distributed database.,Distributed Databases,Create,Hard,10,Requires designing a solution for a complex distributed-system problem.
+Define machine learning.,Machine Learning,Remember,Easy,1,Requires recalling the basic definition of machine learning.
+List three applications of machine learning.,Machine Learning,Remember,Easy,2,Requires recalling common applications.
+Name the main types of machine learning.,Machine Learning,Remember,Easy,2,Requires recalling standard machine learning categories.
+Define classification.,Machine Learning,Remember,Easy,2,Requires recalling a basic machine learning concept.
+What is overfitting?,Machine Learning,Remember,Easy,2,Requires recalling the meaning of overfitting.
+Explain the difference between supervised and unsupervised learning.,Machine Learning,Understand,Moderate,4,Requires explaining a conceptual distinction.
+Describe how a decision tree works.,Decision Trees,Understand,Moderate,4,Requires explaining the operation of a decision tree.
+Explain the purpose of a training dataset.,Machine Learning,Understand,Easy,3,Requires explaining a basic machine learning concept.
+Discuss why feature scaling is useful.,Machine Learning,Understand,Moderate,4,Requires explaining the role of feature scaling.
+Explain precision and recall with a suitable example.,Machine Learning Metrics,Understand,Moderate,5,Requires explaining two related evaluation metrics with an example.
+Apply the k-nearest neighbors algorithm to classify the given data point.,Classification,Apply,Moderate,6,Requires applying an algorithm to a concrete classification problem.
+Calculate the accuracy of a classifier from the given confusion matrix.,Machine Learning Metrics,Apply,Moderate,5,Requires applying a metric calculation to provided values.
+Use linear regression to predict the output for the given input.,Regression,Apply,Moderate,6,Requires applying a regression model to an input.
+Calculate the Euclidean distance between the given data points.,Machine Learning,Apply,Easy,4,Requires applying a standard distance formula.
+Implement a simple decision tree classifier for the given dataset.,Decision Trees,Apply,Hard,7,Requires applying a classification algorithm through implementation.
+Apply standardization to the given feature values.,Data Preprocessing,Apply,Moderate,5,Requires applying a preprocessing transformation.
+Analyze the confusion matrix of the given classification model.,Machine Learning Metrics,Analyze,Moderate,6,Requires examining classification outcomes and interpreting patterns.
+"Compare precision, recall, and F1-score for the given model.",Machine Learning Metrics,Analyze,Moderate,6,Requires analyzing several related performance measures.
+Analyze why the given model is overfitting.,Machine Learning,Analyze,Hard,7,Requires examining model behavior and identifying causes of overfitting.
+Investigate the effect of irrelevant features on model performance.,Feature Engineering,Analyze,Hard,7,Requires examining relationships between features and model performance.
+Evaluate whether accuracy is an appropriate metric for the given imbalanced dataset.,Machine Learning Metrics,Evaluate,Hard,8,Requires judging metric suitability in a specific context.
+Assess whether a decision tree or logistic regression is better for the given problem.,Classification,Evaluate,Hard,8,Requires comparing models and making a justified choice.
+Justify the use of cross-validation for the given machine learning model.,Model Evaluation,Evaluate,Moderate,6,Requires evaluating the usefulness of a validation method.
+Critique the given machine learning pipeline and identify weaknesses.,Machine Learning,Evaluate,Hard,8,Requires judging a pipeline and identifying methodological problems.
+Design a machine learning pipeline for predicting student performance.,Machine Learning,Create,Hard,9,Requires creating an end-to-end machine learning workflow.
+Develop a classification system for detecting spam emails.,Classification,Create,Hard,9,Requires designing a practical classification solution.
+Design a feature engineering strategy for a customer churn model.,Feature Engineering,Create,Hard,9,Requires creating a feature strategy based on a prediction problem.
+Develop a model evaluation plan for a medical classification system.,Machine Learning Metrics,Create,Hard,9,Requires designing an evaluation approach for a sensitive classification task.
+Design a neural network architecture for image classification.,Neural Networks,Create,Hard,10,Requires creating an architecture involving multiple neural-network components.
+Formulate an approach for reducing overfitting in a deep learning model.,Deep Learning,Create,Hard,9,Requires designing a multi-step model improvement strategy.
+Define an operating system.,Operating Systems,Remember,Easy,1,Requires recalling a basic operating-system definition.
+List the major states of a process.,Operating Systems,Remember,Easy,2,Requires recalling standard process states.
+Explain the difference between a process and a thread.,Operating Systems,Understand,Moderate,4,Requires explaining a conceptual distinction.
+Describe how virtual memory works.,Operating Systems,Understand,Moderate,5,Requires explaining a multi-step operating-system mechanism.
+Calculate the average waiting time for the given processes using FCFS scheduling.,Operating Systems,Apply,Moderate,6,Requires applying a scheduling algorithm and performing calculations.
+Compare FCFS and Round Robin scheduling for the given workload.,Operating Systems,Analyze,Moderate,6,Requires examining two scheduling approaches and their behavior.
+Analyze the cause of deadlock in the given resource-allocation scenario.,Operating Systems,Analyze,Hard,8,Requires examining resource relationships and identifying deadlock conditions.
+Evaluate whether the given scheduling algorithm is suitable for an interactive system.,Operating Systems,Evaluate,Hard,7,Requires judging algorithm suitability for a specific system.
+Design a CPU scheduling strategy for a real-time operating system.,Operating Systems,Create,Hard,9,Requires designing a scheduling strategy under real-time constraints.
+Develop a memory-management approach for a multitasking operating system.,Operating Systems,Create,Hard,9,Requires creating a solution involving several memory-management considerations.
+Define an algorithm.,Algorithms,Remember,Easy,1,Requires recalling the basic definition of an algorithm.
+List the steps of binary search.,Algorithms,Remember,Easy,2,Requires recalling the standard steps of binary search.
+Explain the difference between stack and queue.,Data Structures,Understand,Easy,3,Requires explaining a fundamental data-structure distinction.
+Demonstrate binary search on the given sorted array.,Algorithms,Apply,Moderate,5,Requires applying binary search to concrete data.
+Calculate the time complexity of the given nested loop.,Algorithms,Apply,Moderate,5,Requires applying complexity analysis to code.
+Analyze the performance of merge sort and quicksort for the given input.,Sorting Algorithms,Analyze,Hard,7,Requires examining algorithm behavior and comparing alternatives.
+Evaluate which sorting algorithm is appropriate for the given application.,Sorting Algorithms,Evaluate,Hard,8,Requires judging alternatives based on application requirements.
+Design an algorithm for finding the shortest path in a weighted graph.,Graph Algorithms,Create,Hard,9,Requires designing an algorithmic solution for a graph problem.
+Develop a data structure for efficiently storing and searching student records.,Data Structures,Create,Hard,8,Requires creating a data-structure solution based on performance requirements.
+Construct an algorithm to detect cycles in a directed graph.,Graph Algorithms,Create,Hard,9,Requires constructing an algorithm for a non-trivial graph problem.
