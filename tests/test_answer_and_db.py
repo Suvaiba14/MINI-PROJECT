@@ -92,6 +92,7 @@ def test_database_persistence_and_duplicate_prevention(tmp_path):
 
 def test_answer_generator_marks_calibration_and_reference_retrieval(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     q_dict = {
         "question_id": 10,
         "original_text": "Explain the architecture of a Database Management System.",
@@ -113,6 +114,55 @@ def test_answer_generator_marks_calibration_and_reference_retrieval(monkeypatch)
     assert "DBMS_Unit1_Notes.pdf" in ans_8.reference_source
     assert len(ans_8.retrieved_passages) >= 1
     assert ans_8.mode_used == "offline-structured"
+    assert "no api key" in ans_8.fallback_reason.lower()
+
+
+def test_credential_resolution_env_and_streamlit_secrets(monkeypatch):
+    import sys
+    import types
+    from modules.answer_generator import (
+        DEFAULT_GEMINI_MODEL,
+        DEFAULT_OPENAI_MODEL,
+        GEMINI_OPENAI_BASE_URL,
+        resolve_llm_config,
+    )
+
+    for var in ("OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_BASE_URL", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_BASE_URL"):
+        monkeypatch.delenv(var, raising=False)
+
+    # 1. Missing credentials
+    empty_st = types.SimpleNamespace(secrets={})
+    monkeypatch.setitem(sys.modules, "streamlit", empty_st)
+    cfg_none = resolve_llm_config()
+    assert cfg_none["api_key"] == ""
+
+    # 2. GEMINI_API_KEY via Streamlit Secrets (simulates Streamlit Cloud)
+    fake_secrets_st = types.SimpleNamespace(secrets={"GEMINI_API_KEY": "AIzaFakeSecretTest123"})
+    monkeypatch.setitem(sys.modules, "streamlit", fake_secrets_st)
+    cfg_gem_sec = resolve_llm_config(model_name="gpt-4o-mini")
+    assert cfg_gem_sec["api_key"] == "AIzaFakeSecretTest123"
+    assert cfg_gem_sec["key_source"] == "GEMINI_API_KEY"
+    assert cfg_gem_sec["base_url"] == GEMINI_OPENAI_BASE_URL
+    assert cfg_gem_sec["model"] == DEFAULT_GEMINI_MODEL
+    assert cfg_gem_sec["is_gemini"] is True
+
+    # 3. GEMINI_API_KEY via .env / os.environ
+    monkeypatch.setitem(sys.modules, "streamlit", empty_st)
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaEnvTest456")
+    cfg_gem_env = resolve_llm_config()
+    assert cfg_gem_env["api_key"] == "AIzaEnvTest456"
+    assert cfg_gem_env["base_url"] == GEMINI_OPENAI_BASE_URL
+    assert cfg_gem_env["model"] == DEFAULT_GEMINI_MODEL
+
+    # 4. OpenAI API support preserved
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-test-789")
+    cfg_oai = resolve_llm_config()
+    assert cfg_oai["api_key"] == "sk-openai-test-789"
+    assert cfg_oai["key_source"] == "OPENAI_API_KEY"
+    assert cfg_oai["base_url"] is None
+    assert cfg_oai["model"] == DEFAULT_OPENAI_MODEL
+    assert cfg_oai["is_gemini"] is False
 
 
 def test_gemini_client_config_and_fallback_scenarios(monkeypatch):

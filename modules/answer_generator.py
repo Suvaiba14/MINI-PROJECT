@@ -33,6 +33,89 @@ ANSWER_STYLES = [
 
 MAX_ANSWER_WORDS = 3500
 MAX_OUTPUT_TOKENS = 6500
+GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+
+
+def _get_secret_or_env(name: str) -> str:
+    """Read a configuration value from os.environ first, then Streamlit Secrets if available."""
+    val = os.getenv(name, "")
+    if val and val.strip():
+        return val.strip()
+    try:
+        import streamlit as st
+
+        if name in st.secrets:
+            sec_val = st.secrets[name]
+            if sec_val is not None:
+                return str(sec_val).strip()
+    except Exception:
+        pass
+    return ""
+
+
+def resolve_llm_config(
+    api_key: Optional[str] = None,
+    model_name: Optional[str] = None,
+    base_url: Optional[str] = None,
+) -> dict[str, Any]:
+    """
+    Resolve LLM credentials and provider routing from explicit arguments, environment variables (.env),
+    or Streamlit Secrets. Supports both GEMINI_API_KEY and OPENAI_API_KEY without exposing secrets.
+    """
+    explicit_key = (api_key or "").strip()
+    openai_key = _get_secret_or_env("OPENAI_API_KEY")
+    gemini_key = _get_secret_or_env("GEMINI_API_KEY")
+
+    if explicit_key:
+        key = explicit_key
+        key_source = "session"
+    elif openai_key:
+        key = openai_key
+        key_source = "OPENAI_API_KEY"
+    elif gemini_key:
+        key = gemini_key
+        key_source = "GEMINI_API_KEY"
+    else:
+        key = ""
+        key_source = ""
+
+    raw_base_url = (
+        (base_url if base_url is not None else "")
+        or _get_secret_or_env("OPENAI_BASE_URL")
+        or _get_secret_or_env("GEMINI_BASE_URL")
+    ).strip()
+
+    raw_model = (
+        (model_name or "").strip()
+        or _get_secret_or_env("OPENAI_MODEL")
+        or _get_secret_or_env("GEMINI_MODEL")
+    )
+
+    looks_like_gemini_key = key_source == "GEMINI_API_KEY" or key.startswith(("AQ.", "AIza"))
+    looks_like_gemini_url = "generativelanguage.googleapis.com" in raw_base_url
+    looks_like_gemini_model = "gemini" in raw_model.lower()
+    is_gemini = bool(looks_like_gemini_key or looks_like_gemini_url or looks_like_gemini_model)
+
+    effective_base_url: Optional[str] = raw_base_url or (GEMINI_OPENAI_BASE_URL if is_gemini else None)
+
+    if raw_model and not (is_gemini and raw_model == DEFAULT_OPENAI_MODEL and not _get_secret_or_env("OPENAI_MODEL")):
+        chosen_model = raw_model
+    elif is_gemini:
+        chosen_model = DEFAULT_GEMINI_MODEL
+    else:
+        chosen_model = DEFAULT_OPENAI_MODEL
+
+    provider_label = "Gemini AI" if is_gemini else "OpenAI"
+    return {
+        "api_key": key,
+        "key_source": key_source,
+        "base_url": effective_base_url,
+        "model": chosen_model,
+        "is_gemini": is_gemini,
+        "provider": provider_label,
+    }
 
 # Marks -> target depth specification & token budget
 _DEPTH_SPEC: dict[str, dict[str, Any]] = {
@@ -622,10 +705,11 @@ def generate_question_answer(
     selected_marks = answer_format.replace(" marks", "") if "marks" in answer_format else answer_format
     passages = retrieve_relevant_passages(q_text, reference_docs or [], top_k=3)
 
-    key = (api_key or os.getenv("OPENAI_API_KEY") or "").strip()
-    chosen_model = (model_name or os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip()
-    effective_base_url = (base_url if base_url is not None else os.getenv("OPENAI_BASE_URL", "")).strip() or None
-    provider_label = "Gemini AI" if (effective_base_url and "generativelanguage.googleapis.com" in effective_base_url) or "gemini" in chosen_model.lower() else "LLM"
+    cfg = resolve_llm_config(api_key=api_key, model_name=model_name, base_url=base_url)
+    key = cfg["api_key"]
+    chosen_model = cfg["model"]
+    effective_base_url = cfg["base_url"]
+    provider_label = cfg["provider"]
 
     if key:
         try:
@@ -765,4 +849,5 @@ def generate_question_answer(
         retrieved_passages=passages,
         mode_used="offline-structured",
         insufficient_reference_notice=notice,
+        fallback_reason="No API key found in environment variables or Streamlit Secrets (GEMINI_API_KEY / OPENAI_API_KEY) — generated using local structured engine.",
     )

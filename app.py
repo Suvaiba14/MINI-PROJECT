@@ -25,6 +25,7 @@ from modules.answer_generator import (
     ANSWER_FORMATS,
     ANSWER_STYLES,
     generate_question_answer,
+    resolve_llm_config,
 )
 from modules.bloom_classifier import BLOOM_LEVELS, classify_bloom_question
 from modules.concept_extractor import extract_concepts_batch, parse_syllabus_text
@@ -96,6 +97,7 @@ def init_session_state() -> None:
     if saved_theme not in THEMES:
         saved_theme = DEFAULT_THEME
 
+    resolved_cfg = resolve_llm_config()
     defaults = {
         "current_page": "Home",
         "theme_name": saved_theme,
@@ -109,17 +111,16 @@ def init_session_state() -> None:
         "selected_answer_qid": None,
         "generated_answers_by_qid": {},  # Strictly keyed by question_id so answers never leak across questions
         "llm_api_key": "",
-        "llm_model": db.get_setting("llm_model", None) or os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        "llm_model": db.get_setting("llm_model", None) or resolved_cfg["model"],
         "validation_result": None,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
             st.session_state[k] = v
 
-    # Sync model if session previously held default gpt-4o-mini while .env specifies another model
-    env_model = os.getenv("OPENAI_MODEL", "").strip()
-    if env_model and db.get_setting("llm_model", None) is None and st.session_state.llm_model == "gpt-4o-mini":
-        st.session_state.llm_model = env_model
+    # Sync model if session previously held default gpt-4o-mini while .env or Streamlit Secrets specifies Gemini/another model
+    if db.get_setting("llm_model", None) is None and st.session_state.llm_model == "gpt-4o-mini" and resolved_cfg["model"] != "gpt-4o-mini":
+        st.session_state.llm_model = resolved_cfg["model"]
 
 
 init_session_state()
@@ -1472,12 +1473,17 @@ def page_answer_support() -> None:
             help="Optional upper word guidance (hard maximum: 3,500 words; actual length scales to question complexity).",
         )
 
-    eff_key = st.session_state.llm_api_key.strip() or os.getenv("OPENAI_API_KEY", "").strip()
-    eff_base_url = os.getenv("OPENAI_BASE_URL", "").strip()
-    is_gemini = ("generativelanguage.googleapis.com" in eff_base_url) or ("gemini" in st.session_state.llm_model.lower())
-    provider_name = "Gemini AI" if is_gemini else "LLM"
-    mode_hint = f"{provider_name} Connected ({st.session_state.llm_model})" if eff_key else "Local Structured Academic Engine + Reference Retrieval (Offline-Ready)"
-    st.caption(f"Generation Engine: **{mode_hint}**")
+    llm_cfg = resolve_llm_config(
+        api_key=st.session_state.llm_api_key.strip() or None,
+        model_name=st.session_state.llm_model,
+    )
+    eff_key = llm_cfg["api_key"]
+    eff_base_url = llm_cfg["base_url"] or ""
+    provider_name = llm_cfg["provider"]
+    if eff_key:
+        st.caption(f"Generation Engine: **{provider_name} Connected (`{llm_cfg['model']}`)**")
+    else:
+        st.warning("No `GEMINI_API_KEY` or `OPENAI_API_KEY` detected in `.env` or Streamlit Secrets. Answers will use the local structured engine.")
 
     btn_gen, btn_regen = st.columns([1.3, 1.3])
     trigger_gen = btn_gen.button("✨ Generate Answer", type="primary", use_container_width=True)
@@ -1486,7 +1492,7 @@ def page_answer_support() -> None:
     if trigger_gen or trigger_regen:
         ref_docs = db.get_all_reference_texts()
         ref_sig = ",".join(str(d.get("doc_id", "")) for d in ref_docs)
-        req_sig = f"{selected_qid}|{ans_format}|{ans_style}|{int(custom_words) if use_custom_len else 'default'}|{ref_sig}|{st.session_state.llm_model}|{bool(eff_key)}"
+        req_sig = f"{selected_qid}|{ans_format}|{ans_style}|{int(custom_words) if use_custom_len else 'default'}|{ref_sig}|{llm_cfg['model']}|{bool(eff_key)}"
         existing_res = st.session_state.generated_answers_by_qid.get(selected_qid)
 
         if trigger_gen and not trigger_regen and existing_res is not None and getattr(existing_res, "request_signature", "") == req_sig:
@@ -1500,7 +1506,7 @@ def page_answer_support() -> None:
                     answer_style=ans_style,
                     reference_docs=ref_docs,
                     api_key=eff_key or None,
-                    model_name=st.session_state.llm_model,
+                    model_name=llm_cfg["model"],
                     base_url=eff_base_url or None,
                     custom_word_target=int(custom_words) if use_custom_len else None,
                 )
@@ -1522,8 +1528,11 @@ def page_answer_support() -> None:
         st.markdown("---")
         st.subheader("📝 Generated Answer")
         if current_res.fallback_reason:
-            st.warning(current_res.fallback_reason)
-        if current_res.mode_used.startswith(("gemini", "llm")):
+            if current_res.mode_used == "offline-fallback":
+                st.warning(current_res.fallback_reason)
+            else:
+                st.info(current_res.fallback_reason)
+        if current_res.mode_used.startswith(("gemini", "openai", "llm")):
             engine_badge = f"✨ Generated by **{current_res.mode_used}**"
         elif current_res.mode_used == "offline-fallback":
             engine_badge = "🛡️ Generated by **Local Structured Fallback Engine**"
